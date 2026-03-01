@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CoAuthor Admin Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#060608;--surface:#0e0e16;--surface2:#14141f;--surface3:#1c1c2a;
+  --border:#1e1e2e;--border2:#282840;
+  --accent:#6c63ff;--accent2:#a78bfa;--accent3:#38bdf8;
+  --success:#22d3a0;--danger:#ff5f72;--warning:#fbbf24;--orange:#fb923c;
+  --text:#e2e2f0;--muted:#4a4a6a;--muted2:#7070a0;
+}
+body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+a{text-decoration:none;color:inherit}
+
+/* ─ Top Nav ─ */
+.topnav{display:flex;align-items:center;gap:16px;padding:0 24px;height:56px;
+  background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.logo{display:flex;align-items:center;gap:8px}
+.logo-icon{width:30px;height:30px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px}
+.logo-text{font-size:16px;font-weight:700}.logo-text span{color:var(--accent2)}
+.nav-badge{padding:4px 10px;background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.3);
+  color:var(--warning);border-radius:20px;font-size:11px;font-weight:600}
+.nav-right{display:flex;align-items:center;gap:12px;margin-left:auto}
+.nav-link{padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);
+  color:var(--muted2);font-size:12px;transition:all 0.2s}
+.nav-link:hover{color:var(--text);border-color:var(--border2)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--success);display:inline-block;margin-right:6px;
+  box-shadow:0 0 8px var(--success);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+
+/* ─ Layout ─ */
+.admin-wrap{display:flex}
+.sidebar{width:220px;background:var(--surface);border-right:1px solid var(--border);
+  min-height:calc(100vh - 56px);padding:20px 12px;position:sticky;top:56px;flex-shrink:0}
+.sidebar h4{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;
+  color:var(--muted);padding:0 10px;margin-bottom:8px}
+.sidebar-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:8px;
+  color:var(--muted2);font-size:13px;cursor:pointer;transition:all 0.15s;margin-bottom:2px;border:none;
+  background:none;width:100%;text-align:left}
+.sidebar-item:hover,.sidebar-item.active{background:rgba(108,99,255,0.1);color:var(--text)}
+.sidebar-item.active{color:var(--accent2);border-left:2px solid var(--accent)}
+.sidebar-item span{font-size:15px}
+.content{flex:1;padding:28px;overflow:hidden;max-width:calc(100vw - 220px)}
+
+/* ─ Section ─ */
+.section{display:none}
+.section.active{display:block}
+.section-title{font-size:22px;font-weight:700;margin-bottom:6px}
+.section-sub{font-size:13px;color:var(--muted2);margin-bottom:24px}
+
+/* ─ Stats Grid ─ */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px;margin-bottom:28px}
+.stat-card{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:20px 18px;position:relative;overflow:hidden;transition:border-color 0.2s}
+.stat-card:hover{border-color:var(--border2)}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.stat-card.accent::before{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.stat-card.success::before{background:linear-gradient(90deg,var(--success),var(--accent3))}
+.stat-card.warning::before{background:linear-gradient(90deg,var(--warning),var(--orange))}
+.stat-card.danger::before{background:linear-gradient(90deg,var(--danger),var(--orange))}
+.stat-card.info::before{background:linear-gradient(90deg,var(--accent3),var(--accent2))}
+.stat-label{font-size:11px;color:var(--muted2);font-weight:500;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:10px}
+.stat-value{font-size:30px;font-weight:700;line-height:1;margin-bottom:4px}
+.stat-value.accent{color:var(--accent2)}
+.stat-value.success{color:var(--success)}
+.stat-value.warning{color:var(--warning)}
+.stat-value.danger{color:var(--danger)}
+.stat-value.info{color:var(--accent3)}
+.stat-desc{font-size:11px;color:var(--muted)}
+
+/* ─ Charts ─ */
+.charts-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px;margin-bottom:24px}
+.chart-card{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:20px}
+.chart-card.wide{grid-column:span 2}
+.chart-title{font-size:14px;font-weight:600;margin-bottom:4px}
+.chart-sub{font-size:11px;color:var(--muted2);margin-bottom:16px}
+.chart-wrap{position:relative;height:200px}
+
+/* ─ Table ─ */
+.table-card{background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:16px}
+.table-title{font-size:14px;font-weight:600;margin-bottom:16px}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:var(--muted);
+  padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+td{font-size:13px;padding:11px 12px;border-bottom:1px solid rgba(30,30,46,0.5);color:var(--text)}
+tr:last-child td{border:none}
+tr:hover td{background:rgba(255,255,255,0.02)}
+.badge{padding:3px 9px;border-radius:20px;font-size:11px;font-weight:500}
+.badge.success{background:rgba(34,211,160,0.1);color:var(--success)}
+.badge.danger{background:rgba(255,95,114,0.1);color:var(--danger)}
+.badge.accent{background:rgba(108,99,255,0.1);color:var(--accent2)}
+.badge.warning{background:rgba(251,191,36,0.1);color:var(--warning)}
+
+/* ─ Health Panel ─ */
+.health-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-bottom:24px}
+.health-item{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px}
+.health-label{font-size:11px;color:var(--muted2);margin-bottom:6px}
+.health-val{font-size:16px;font-weight:600;display:flex;align-items:center;gap:6px}
+.health-val .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.dot.ok{background:var(--success)}
+.dot.warn{background:var(--warning)}
+.dot.err{background:var(--danger)}
+
+/* ─ Log item ─ */
+.log-item{background:rgba(255,95,114,0.05);border:1px solid rgba(255,95,114,0.15);
+  border-radius:8px;padding:12px;margin-bottom:8px;font-size:12px}
+.log-item .log-msg{color:var(--danger);font-weight:500;margin-bottom:4px}
+.log-item .log-meta{color:var(--muted);font-size:11px}
+
+/* ─ Responsive ─ */
+@media(max-width:900px){
+  .sidebar{display:none}
+  .content{max-width:100%;padding:16px}
+  .charts-grid{grid-template-columns:1fr}
+  .chart-card.wide{grid-column:span 1}
+  .stats-grid{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<nav class="topnav">
+  <div class="logo">
+    <div class="logo-icon">✦</div>
+    <span class="logo-text">Co<span>Author</span></span>
+  </div>
+  <span class="nav-badge">⚡ Admin Dashboard</span>
+  <div class="nav-right">
+    <span><span class="status-dot"></span>System Operational</span>
+    <a href="/editor" class="nav-link">← Editor</a>
+    <a href="/logout" class="nav-link">Sign out</a>
+  </div>
+</nav>
+
+<div class="admin-wrap">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <h4 style="margin-bottom:16px">Navigation</h4>
+    <button class="sidebar-item active" onclick="showSection('overview')"><span>📊</span> Overview</button>
+    <button class="sidebar-item" onclick="showSection('ai-metrics')"><span>🤖</span> AI Metrics</button>
+    <button class="sidebar-item" onclick="showSection('ui-analytics')"><span>🖱</span> UI Analytics</button>
+    <button class="sidebar-item" onclick="showSection('users')"><span>👥</span> Users</button>
+    <button class="sidebar-item" onclick="showSection('health')"><span>🏥</span> System Health</button>
+    <div style="margin-top:24px;padding:12px 10px;background:rgba(108,99,255,0.08);border:1px solid rgba(108,99,255,0.2);border-radius:10px">
+      <div style="font-size:11px;color:var(--muted2);margin-bottom:8px">Admin Account</div>
+      <div style="font-size:12px;font-weight:500">admin@coauthor.ai</div>
+      <div style="font-size:11px;color:var(--accent2);margin-top:2px">Role: Administrator</div>
+    </div>
+  </aside>
+
+  <!-- Content -->
+  <div class="content">
+
+    <!-- ── OVERVIEW ── -->
+    <div class="section active" id="section-overview">
+      <div class="section-title">Dashboard Overview</div>
+      <div class="section-sub">Real-time metrics across users, documents, and AI usage</div>
+
+      <div class="stats-grid">
+        <div class="stat-card accent">
+          <div class="stat-label">Total Users</div>
+          <div class="stat-value accent">{{ total_users }}</div>
+          <div class="stat-desc">Registered accounts</div>
+        </div>
+        <div class="stat-card success">
+          <div class="stat-label">Active Today</div>
+          <div class="stat-value success">{{ active_today }}</div>
+          <div class="stat-desc">Unique sessions (24h)</div>
+        </div>
+        <div class="stat-card info">
+          <div class="stat-label">Total Documents</div>
+          <div class="stat-value info">{{ total_docs }}</div>
+          <div class="stat-desc">All user documents</div>
+        </div>
+        <div class="stat-card warning">
+          <div class="stat-label">AI Requests</div>
+          <div class="stat-value warning">{{ total_ai }}</div>
+          <div class="stat-desc">Total API calls</div>
+        </div>
+        <div class="stat-card success">
+          <div class="stat-label">Cost Today</div>
+          <div class="stat-value success" style="font-size:22px">${{ cost_today }}</div>
+          <div class="stat-desc">Gemini API spend</div>
+        </div>
+        <div class="stat-card info">
+          <div class="stat-label">Avg Latency</div>
+          <div class="stat-value info" style="font-size:22px">{{ avg_latency }}s</div>
+          <div class="stat-desc">API response time</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-label">Error Rate</div>
+          <div class="stat-value danger" style="font-size:22px">{{ error_rate }}%</div>
+          <div class="stat-desc">Failed AI calls</div>
+        </div>
+        <div class="stat-card accent">
+          <div class="stat-label">Avg Session</div>
+          <div class="stat-value accent" style="font-size:22px">{{ avg_session }}s</div>
+          <div class="stat-desc">Duration per session</div>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-card wide">
+          <div class="chart-title">Daily Active Users (Last 7 Days)</div>
+          <div class="chart-sub">Unique users per day</div>
+          <div class="chart-wrap"><canvas id="dauChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">AI Requests per Day</div>
+          <div class="chart-sub">API calls over last 7 days</div>
+          <div class="chart-wrap"><canvas id="aiDailyChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Success vs Errors</div>
+          <div class="chart-sub">AI call outcomes</div>
+          <div class="chart-wrap"><canvas id="successChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── AI METRICS ── -->
+    <div class="section" id="section-ai-metrics">
+      <div class="section-title">AI Usage Analytics</div>
+      <div class="section-sub">Gemini API performance, costs, and trends</div>
+
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-title">Cost per Day ($)</div>
+          <div class="chart-sub">Estimated Gemini API spend</div>
+          <div class="chart-wrap"><canvas id="costChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Token Usage per Day</div>
+          <div class="chart-sub">Total tokens consumed</div>
+          <div class="chart-wrap"><canvas id="tokenChart"></canvas></div>
+        </div>
+        <div class="chart-card wide">
+          <div class="chart-title">Latency Trend (seconds)</div>
+          <div class="chart-sub">Average API response time per day</div>
+          <div class="chart-wrap"><canvas id="latencyChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-title">Endpoint Usage Breakdown</div>
+        <table>
+          <tr><th>Endpoint</th><th>Calls</th><th>Avg Latency</th></tr>
+          {% for ep in endpoint_usage %}
+          <tr>
+            <td><span class="badge accent">{{ ep.endpoint_name or 'chat' }}</span></td>
+            <td>{{ ep.cnt }}</td>
+            <td>{{ "%.3f"|format(ep.avg_lat or 0) }}s</td>
+          </tr>
+          {% endfor %}
+          {% if not endpoint_usage %}
+          <tr><td colspan="3" style="color:var(--muted);font-size:13px">No data yet</td></tr>
+          {% endif %}
+        </table>
+      </div>
+    </div>
+
+    <!-- ── UI ANALYTICS ── -->
+    <div class="section" id="section-ui-analytics">
+      <div class="section-title">UI Usage Analytics</div>
+      <div class="section-sub">Feature adoption, button clicks, and page visits</div>
+
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-title">Feature Usage Frequency</div>
+          <div class="chart-sub">Top 10 tracked events</div>
+          <div class="chart-wrap"><canvas id="featureChart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Page Visit Distribution</div>
+          <div class="chart-sub">Visits by page</div>
+          <div class="chart-wrap"><canvas id="pageChart"></canvas></div>
+        </div>
+        <div class="chart-card wide">
+          <div class="chart-title">Sessions per Day</div>
+          <div class="chart-sub">Login sessions over last 7 days</div>
+          <div class="chart-wrap"><canvas id="sessionsChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-title">Event Detail Table</div>
+        <table>
+          <tr><th>Event</th><th>Count</th><th>Frequency</th></tr>
+          {% set max_cnt = event_counts[0].cnt if event_counts else 1 %}
+          {% for ev in event_counts %}
+          <tr>
+            <td>{{ ev.event_name }}</td>
+            <td>{{ ev.cnt }}</td>
+            <td>
+              <div style="display:flex;align-items:center;gap:8px">
+                <div style="flex:1;background:var(--border);border-radius:4px;height:6px">
+                  <div style="width:{{ (ev.cnt / max_cnt * 100)|int }}%;background:linear-gradient(90deg,var(--accent),var(--accent2));height:6px;border-radius:4px"></div>
+                </div>
+                <span style="font-size:11px;color:var(--muted)">{{ (ev.cnt / max_cnt * 100)|int }}%</span>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          {% if not event_counts %}
+          <tr><td colspan="3" style="color:var(--muted)">No events tracked yet</td></tr>
+          {% endif %}
+        </table>
+      </div>
+    </div>
+
+    <!-- ── USERS ── -->
+    <div class="section" id="section-users">
+      <div class="section-title">User Insights</div>
+      <div class="section-sub">Top users by activity, sessions, and cost</div>
+
+      <div class="table-card">
+        <div class="table-title">Top Users by Activity</div>
+        <table>
+          <tr><th>User</th><th>Email</th><th>Docs</th><th>Sessions</th><th>AI Cost</th><th>Status</th></tr>
+          {% for u in top_users %}
+          <tr>
+            <td><strong>{{ u.name }}</strong></td>
+            <td style="color:var(--muted2)">{{ u.email }}</td>
+            <td>{{ u.docs }}</td>
+            <td>{{ u.sessions }}</td>
+            <td style="color:var(--success)">${{ "%.4f"|format(u.cost or 0) }}</td>
+            <td><span class="badge success">Active</span></td>
+          </tr>
+          {% endfor %}
+          {% if not top_users %}
+          <tr><td colspan="6" style="color:var(--muted)">No users yet</td></tr>
+          {% endif %}
+        </table>
+      </div>
+    </div>
+
+    <!-- ── HEALTH ── -->
+    <div class="section" id="section-health">
+      <div class="section-title">System Health</div>
+      <div class="section-sub">API status, errors, and uptime monitoring</div>
+
+      <div class="health-grid">
+        <div class="health-item">
+          <div class="health-label">API Status</div>
+          <div class="health-val"><div class="dot ok"></div> Operational</div>
+        </div>
+        <div class="health-item">
+          <div class="health-label">Avg Response Time</div>
+          <div class="health-val"><div class="dot {{ 'ok' if avg_latency < 5 else 'warn' }}"></div> {{ avg_latency }}s</div>
+        </div>
+        <div class="health-item">
+          <div class="health-label">Total AI Requests</div>
+          <div class="health-val"><div class="dot ok"></div> {{ total_ai }}</div>
+        </div>
+        <div class="health-item">
+          <div class="health-label">Error Count</div>
+          <div class="health-val"><div class="dot {{ 'ok' if total_errors == 0 else 'err' }}"></div> {{ total_errors }}</div>
+        </div>
+        <div class="health-item">
+          <div class="health-label">Error Rate</div>
+          <div class="health-val"><div class="dot {{ 'ok' if error_rate < 5 else 'warn' if error_rate < 20 else 'err' }}"></div> {{ error_rate }}%</div>
+        </div>
+        <div class="health-item">
+          <div class="health-label">Database</div>
+          <div class="health-val"><div class="dot ok"></div> SQLite Connected</div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-title">Recent Error Log</div>
+        {% for err in recent_errors %}
+        <div class="log-item">
+          <div class="log-msg">{{ err.error_message[:100] }}</div>
+          <div class="log-meta">📍 {{ err.endpoint or 'unknown' }} · 🕐 {{ err.timestamp[:16] }}</div>
+        </div>
+        {% endfor %}
+        {% if not recent_errors %}
+        <div style="color:var(--success);font-size:13px;text-align:center;padding:16px">
+          ✓ No errors logged. System is healthy!
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function showSection(name) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.sidebar-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('section-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+
+// ─── Chart defaults ────────────────────────────────────────────────────────
+Chart.defaults.color = '#7070a0';
+Chart.defaults.borderColor = '#1e1e2e';
+Chart.defaults.font.family = "'Sora', sans-serif";
+Chart.defaults.font.size = 11;
+
+const PURPLE = '#6c63ff', PURPLE2 = '#a78bfa', CYAN = '#38bdf8',
+      GREEN = '#22d3a0', RED = '#ff5f72', YELLOW = '#fbbf24';
+
+function lineChart(id, labels, data, label, color=PURPLE) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label, data, borderColor: color,
+        backgroundColor: color + '20',
+        fill: true, tension: 0.4, pointRadius: 4,
+        pointBackgroundColor: color, borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: '#1e1e2e' } },
+        y: { grid: { color: '#1e1e2e' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function barChart(id, labels, data, label, color=PURPLE) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label, data,
+        backgroundColor: labels.map((_,i) => [PURPLE,PURPLE2,CYAN,GREEN,YELLOW,RED][i%6] + 'cc'),
+        borderRadius: 6, borderSkipped: false
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: '#1e1e2e' }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+function doughnutChart(id, labels, data, colors) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: colors, borderWidth: 0, hoverOffset: 6 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'right', labels: { padding: 16 } } },
+      cutout: '65%'
+    }
+  });
+}
+
+// ─── Data from server ─────────────────────────────────────────────────────────
+const aiDaily = {{ ai_daily | tojson }};
+const dau = {{ dau | tojson }};
+const eventCounts = {{ event_counts | tojson }};
+const pageVisits = {{ page_visits | tojson }};
+const sessionsDailyData = {{ sessions_daily | tojson }};
+const successCount = {{ success_count }};
+const errorCount = {{ error_count }};
+
+// Fill 7-day range for empty days
+function fill7days(data, keyField, valField) {
+  const result = {};
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    result[d.toISOString().slice(0,10)] = 0;
+  }
+  data.forEach(r => { if (r[keyField] in result) result[r[keyField]] = r[valField]; });
+  return { labels: Object.keys(result), data: Object.values(result) };
+}
+
+// DAU chart
+const dauData = fill7days(dau, 'day', 'cnt');
+lineChart('dauChart', dauData.labels, dauData.data, 'Active Users', GREEN);
+
+// AI daily
+const aiData = fill7days(aiDaily, 'day', 'cnt');
+lineChart('aiDailyChart', aiData.labels, aiData.data, 'AI Requests', PURPLE);
+
+// Success vs Errors
+doughnutChart('successChart', ['Success', 'Errors'], [successCount, errorCount], [GREEN, RED]);
+
+// Cost chart
+const costData = fill7days(aiDaily.map(r => ({day:r.day, cost:parseFloat((r.cost||0).toFixed(6))})), 'day', 'cost');
+lineChart('costChart', costData.labels, costData.data, 'Cost ($)', YELLOW);
+
+// Token chart
+const tokenData = fill7days(aiDaily.map(r => ({day:r.day, tokens:r.tokens||0})), 'day', 'tokens');
+lineChart('tokenChart', tokenData.labels, tokenData.data, 'Tokens', CYAN);
+
+// Latency chart
+const latData = fill7days(aiDaily.map(r => ({day:r.day, lat:parseFloat((r.avg_lat||0).toFixed(3))})), 'day', 'lat');
+lineChart('latencyChart', latData.labels, latData.data, 'Latency (s)', PURPLE2);
+
+// Feature usage
+if (eventCounts.length) {
+  barChart('featureChart', eventCounts.map(e => e.event_name), eventCounts.map(e => e.cnt), 'Events');
+}
+
+// Page visits
+if (pageVisits.length) {
+  doughnutChart('pageChart', pageVisits.map(p => p.page||'unknown'), pageVisits.map(p => p.cnt), [PURPLE,CYAN,GREEN,YELLOW,RED,PURPLE2]);
+}
+
+// Sessions
+const sessData = fill7days(sessionsDailyData, 'day', 'cnt');
+lineChart('sessionsChart', sessData.labels, sessData.data, 'Sessions', ORANGE);
+const ORANGE = '#fb923c';
+</script>
+</body>
+</html>

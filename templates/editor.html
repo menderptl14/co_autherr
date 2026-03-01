@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CoAuthor — {% if current_doc %}{{ current_doc.title }}{% else %}Editor{% endif %}</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/quill/1.3.7/quill.snow.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=Lora:ital,wght@0,400;0,500;1,400&display=swap');
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0d0d14;--sidebar:#0a0a10;--surface:#12121c;--surface2:#1c1c2a;--surface3:#222234;
+  --border:#252538;--border2:#303048;--accent:#6c63ff;--accent2:#a78bfa;--accent3:#38bdf8;
+  --text:#e2e2f0;--muted:#5a5a7a;--muted2:#8080a0;--success:#22d3a0;--danger:#ff5f72;
+  --warning:#fbbf24;--editor-bg:#0f0f18;
+}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+
+/* ─ Top Nav ─ */
+.topnav{display:flex;align-items:center;gap:12px;padding:0 16px;height:56px;
+  background:var(--sidebar);border-bottom:1px solid var(--border);flex-shrink:0;z-index:100}
+.logo{display:flex;align-items:center;gap:8px;text-decoration:none;flex-shrink:0}
+.logo-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px}
+.logo-text{font-size:16px;font-weight:700;color:var(--text)}
+.logo-text span{color:var(--accent2)}
+.doc-title-input{flex:1;background:transparent;border:none;color:var(--text);font-size:15px;
+  font-family:'Sora',sans-serif;font-weight:500;outline:none;padding:6px 8px;border-radius:6px;
+  min-width:0;max-width:280px}
+.doc-title-input:focus{background:var(--surface2)}
+.nav-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.nav-btn{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;
+  border:1px solid var(--border);background:var(--surface2);color:var(--muted2);
+  font-size:12px;font-family:'Sora',sans-serif;cursor:pointer;transition:all 0.2s;white-space:nowrap}
+.nav-btn:hover{color:var(--text);border-color:var(--border2);background:var(--surface3)}
+.nav-btn.active{color:var(--accent2);border-color:rgba(108,99,255,0.4)}
+.save-indicator{font-size:11px;color:var(--muted);transition:all 0.3s;padding:4px 8px;border-radius:6px}
+.save-indicator.saving{color:var(--warning)}
+.save-indicator.saved{color:var(--success)}
+.word-count{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--muted)}
+.word-count span{display:flex;align-items:center;gap:4px;padding:5px 10px;
+  background:var(--surface2);border:1px solid var(--border);border-radius:20px}
+.user-menu{position:relative}
+.user-avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;
+  cursor:pointer;border:2px solid var(--border)}
+.user-dropdown{position:absolute;top:calc(100% + 8px);right:0;background:var(--surface);
+  border:1px solid var(--border);border-radius:12px;width:180px;padding:8px;z-index:999;
+  display:none;box-shadow:0 16px 40px rgba(0,0,0,0.5)}
+.user-dropdown.show{display:block}
+.user-dropdown a{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:8px;
+  color:var(--muted2);text-decoration:none;font-size:13px;transition:all 0.15s}
+.user-dropdown a:hover{background:var(--surface2);color:var(--text)}
+
+/* ─ Main Layout ─ */
+.main{display:flex;flex:1;overflow:hidden;height:calc(100vh - 56px)}
+
+/* ─ Left Sidebar ─ */
+.sidebar{width:240px;background:var(--sidebar);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0;transition:width 0.3s}
+.sidebar.collapsed{width:0;overflow:hidden}
+.sidebar-header{padding:14px 16px 10px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.sidebar-header h3{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:var(--muted)}
+.new-doc-btn{display:flex;align-items:center;gap:6px;padding:7px 12px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none;
+  border-radius:8px;font-size:12px;font-weight:600;font-family:'Sora',sans-serif;
+  cursor:pointer;transition:all 0.2s;width:calc(100% - 32px);margin:0 16px 12px;justify-content:center}
+.new-doc-btn:hover{opacity:0.9;transform:translateY(-1px)}
+.doc-list{flex:1;overflow-y:auto;padding:0 8px}
+.doc-item{padding:10px 10px;border-radius:10px;cursor:pointer;transition:all 0.15s;margin-bottom:2px;
+  border:1px solid transparent;display:flex;align-items:center;gap:8px}
+.doc-item:hover{background:var(--surface2);border-color:var(--border)}
+.doc-item.active{background:rgba(108,99,255,0.12);border-color:rgba(108,99,255,0.3)}
+.doc-item-icon{font-size:14px;flex-shrink:0;opacity:0.7}
+.doc-item-info{flex:1;min-width:0}
+.doc-item-title{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.doc-item.active .doc-item-title{color:var(--accent2)}
+.doc-item-date{font-size:10px;color:var(--muted);margin-top:2px}
+.doc-item-del{opacity:0;font-size:16px;color:var(--muted);cursor:pointer;flex-shrink:0;
+  transition:opacity 0.2s;line-height:1;background:none;border:none}
+.doc-item:hover .doc-item-del{opacity:1}
+.doc-item-del:hover{color:var(--danger)!important}
+
+/* ─ Editor Pane ─ */
+.editor-pane{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.editor-toolbar{display:flex;align-items:center;gap:4px;padding:0 16px;height:46px;
+  background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap}
+.ql-toolbar.ql-snow{display:none!important}
+.toolbar-btn{padding:6px 8px;border-radius:6px;border:none;background:transparent;
+  color:var(--muted2);cursor:pointer;font-size:13px;font-family:'Sora',sans-serif;
+  font-weight:500;transition:all 0.15s;line-height:1}
+.toolbar-btn:hover{background:var(--surface2);color:var(--text)}
+.toolbar-btn.active{background:var(--surface3);color:var(--accent2)}
+.toolbar-sep{width:1px;height:20px;background:var(--border);margin:0 4px}
+.highlight-bar{display:none;align-items:center;gap:6px;padding:6px 12px;
+  background:rgba(108,99,255,0.12);border-bottom:1px solid rgba(108,99,255,0.25);flex-shrink:0}
+.highlight-bar.show{display:flex}
+.highlight-bar span{font-size:12px;color:var(--accent2);font-weight:500}
+.hl-btn{padding:5px 10px;border-radius:6px;border:1px solid rgba(108,99,255,0.3);
+  background:rgba(108,99,255,0.1);color:var(--accent2);font-size:11px;font-family:'Sora',sans-serif;
+  cursor:pointer;transition:all 0.15s;white-space:nowrap}
+.hl-btn:hover{background:rgba(108,99,255,0.25)}
+.editor-wrap{flex:1;overflow-y:auto;padding:0;background:var(--editor-bg)}
+#editor{background:transparent!important;font-family:'Lora',serif!important;
+  font-size:17px!important;line-height:1.9!important;color:#d8d8ee!important;
+  padding:48px 64px!important;min-height:100%;border:none!important}
+.ql-container.ql-snow{border:none!important}
+#editor h1,#editor .ql-editor h1{font-size:32px!important;font-weight:700!important;
+  font-family:'Sora',sans-serif!important;line-height:1.3!important;color:var(--text)!important;
+  margin-bottom:16px!important}
+#editor h2,#editor .ql-editor h2{font-size:24px!important;font-weight:600!important;
+  font-family:'Sora',sans-serif!important;color:var(--text)!important;margin-bottom:12px!important}
+#editor h3,#editor .ql-editor h3{font-size:19px!important;font-weight:600!important;
+  font-family:'Sora',sans-serif!important;color:var(--text)!important;margin-bottom:10px!important}
+.ql-editor{padding:48px 64px!important;min-height:100%!important;font-family:'Lora',serif!important;
+  font-size:17px!important;line-height:1.9!important;color:#d8d8ee!important;background:transparent!important}
+.ql-editor.ql-blank::before{color:var(--muted)!important;font-style:italic!important;
+  font-family:'Lora',serif!important;content:'Start writing your story...'!important;left:64px!important}
+
+/* ─ AI Panel ─ */
+.ai-panel{width:380px;background:var(--surface);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;flex-shrink:0;transition:width 0.3s}
+.ai-panel.collapsed{width:0;overflow:hidden}
+.ai-header{padding:16px;border-bottom:1px solid var(--border);flex-shrink:0}
+.ai-header-top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.ai-avatar{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#1a0a3a,#2d1b6b);
+  border:1px solid rgba(108,99,255,0.4);display:flex;align-items:center;justify-content:center;
+  font-size:16px;flex-shrink:0;position:relative}
+.ai-status-dot{position:absolute;bottom:2px;right:2px;width:8px;height:8px;border-radius:50%;
+  background:var(--success);border:2px solid var(--surface)}
+.ai-title{flex:1;min-width:0}
+.ai-title h3{font-size:14px;font-weight:600}
+.ai-title p{font-size:11px;color:var(--success);display:flex;align-items:center;gap:4px}
+.ai-quick-btns{display:flex;gap:6px;flex-wrap:wrap}
+.quick-btn{padding:5px 10px;border-radius:6px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--muted2);font-size:11px;font-family:'Sora',sans-serif;
+  cursor:pointer;transition:all 0.15s;white-space:nowrap}
+.quick-btn:hover{border-color:rgba(108,99,255,0.4);color:var(--accent2);background:rgba(108,99,255,0.08)}
+.ai-messages{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;
+  scroll-behavior:smooth}
+.msg{max-width:100%;animation:msgIn 0.2s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.msg-user{align-self:flex-end}
+.msg-ai{align-self:flex-start;width:100%}
+.msg-bubble{padding:11px 14px;border-radius:12px;font-size:13.5px;line-height:1.6}
+.msg-user .msg-bubble{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-radius:12px 12px 4px 12px;max-width:85%}
+.msg-ai .msg-bubble{background:var(--surface2);border:1px solid var(--border);border-radius:4px 12px 12px 12px;color:var(--text)}
+.msg-ai .msg-bubble h1,.msg-ai .msg-bubble h2,.msg-ai .msg-bubble h3{font-size:14px;font-weight:600;margin:8px 0 4px;color:var(--accent2)}
+.msg-ai .msg-bubble p{margin-bottom:8px}
+.msg-ai .msg-bubble p:last-child{margin-bottom:0}
+.msg-ai .msg-bubble ul,.msg-ai .msg-bubble ol{padding-left:18px;margin:6px 0}
+.msg-ai .msg-bubble li{margin-bottom:3px}
+.msg-ai .msg-bubble code{background:rgba(108,99,255,0.15);padding:1px 5px;border-radius:4px;font-size:12px}
+.msg-ai .msg-bubble strong{color:var(--accent2);font-weight:600}
+/* Error bubble — red tinted, no Apply button ever */
+.error-bubble{background:rgba(255,95,114,0.08)!important;border-color:rgba(255,95,114,0.25)!important}
+.error-icon{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;
+  color:var(--danger);background:rgba(255,95,114,0.1);border:1px solid rgba(255,95,114,0.3);
+  padding:4px 10px;border-radius:20px;margin-bottom:8px}
+.apply-btn{display:flex;align-items:center;gap:6px;margin-top:10px;padding:8px 14px;
+  background:linear-gradient(135deg,rgba(34,211,160,0.15),rgba(56,189,248,0.1));
+  border:1px solid rgba(34,211,160,0.35);color:var(--success);border-radius:8px;
+  font-size:12px;font-weight:600;font-family:'Sora',sans-serif;cursor:pointer;transition:all 0.2s}
+.apply-btn:hover{background:linear-gradient(135deg,rgba(34,211,160,0.25),rgba(56,189,248,0.2));transform:translateY(-1px)}
+.apply-btn svg{width:14px;height:14px}
+.welcome-card{background:linear-gradient(135deg,rgba(108,99,255,0.08),rgba(56,189,248,0.05));
+  border:1px solid rgba(108,99,255,0.2);border-radius:12px;padding:16px;margin:4px 0}
+.welcome-card h4{font-size:14px;font-weight:600;color:var(--accent2);margin-bottom:8px}
+.welcome-card p{font-size:12.5px;color:var(--muted2);line-height:1.6;margin-bottom:10px}
+.welcome-card ul{padding-left:16px;font-size:12px;color:var(--muted);line-height:1.8}
+.typing-indicator{display:none;align-items:center;gap:8px;padding:10px 14px;font-size:13px;color:var(--muted)}
+.typing-indicator.show{display:flex}
+.typing-dots{display:flex;gap:4px}
+.typing-dots span{width:6px;height:6px;border-radius:50%;background:var(--accent);
+  animation:bounce 1.2s infinite}
+.typing-dots span:nth-child(2){animation-delay:0.2s}
+.typing-dots span:nth-child(3){animation-delay:0.4s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
+.ai-input-area{padding:12px;border-top:1px solid var(--border);flex-shrink:0}
+.ai-input-wrap{display:flex;gap:8px;align-items:flex-end}
+.ai-input{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:12px;
+  padding:10px 14px;color:var(--text);font-size:13.5px;font-family:'Sora',sans-serif;
+  resize:none;outline:none;max-height:120px;min-height:42px;line-height:1.5;transition:border-color 0.2s}
+.ai-input:focus{border-color:rgba(108,99,255,0.5)}
+.ai-input::placeholder{color:var(--muted)}
+.send-btn{width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;transition:all 0.2s}
+.send-btn:hover{transform:scale(1.05);box-shadow:0 4px 16px rgba(108,99,255,0.4)}
+.send-btn:disabled{opacity:0.5;cursor:not-allowed;transform:none}
+.send-btn svg{width:18px;height:18px;fill:#fff}
+.ai-input-hint{font-size:11px;color:var(--muted);margin-top:6px;text-align:center}
+.clear-btn{font-size:11px;color:var(--muted);background:none;border:none;cursor:pointer;float:right;margin-bottom:4px}
+.clear-btn:hover{color:var(--text)}
+
+/* Token bar */
+.token-bar{background:var(--surface3);border:1px solid var(--border2);border-radius:10px;
+  padding:10px 12px;margin:8px 0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.token-bar-row{display:flex;flex-direction:column;gap:2px}
+.token-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.4px;font-weight:500}
+.token-val{font-size:13px;font-weight:600;color:var(--text)}
+.token-val.success{color:var(--success)}
+
+/* ─ History Modal ─ */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:500;
+  display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.show{display:flex}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:16px;
+  width:90%;max-width:500px;max-height:80vh;overflow:hidden;display:flex;flex-direction:column}
+.modal-header{padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-header h3{font-size:16px;font-weight:600}
+.modal-close{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer}
+.modal-body{padding:16px 24px;overflow-y:auto;flex:1}
+.version-item{padding:12px 0;border-bottom:1px solid var(--border);cursor:pointer}
+.version-item:last-child{border:none}
+.version-item:hover .version-preview{color:var(--text)}
+.version-time{font-size:12px;color:var(--accent2);margin-bottom:4px}
+.version-preview{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ─ Scrollbars ─ */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+
+/* ─ Mobile ─ */
+@media(max-width:768px){
+  .sidebar{position:fixed;top:56px;left:0;bottom:0;z-index:200;width:240px;transform:translateX(-100%);transition:transform 0.3s}
+  .sidebar.mobile-open{transform:translateX(0)}
+  .ai-panel{position:fixed;top:56px;right:0;bottom:0;z-index:200;width:100%;max-width:380px;transform:translateX(100%);transition:transform 0.3s}
+  .ai-panel.mobile-open{transform:translateX(0)}
+  .ai-panel.collapsed{width:100%;transform:translateX(100%)}
+  .ql-editor{padding:24px 20px!important}
+  .word-count{display:none}
+  .doc-title-input{max-width:160px}
+}
+</style>
+</head>
+<body>
+<!-- Top Nav -->
+<nav class="topnav">
+  <a href="/editor" class="logo">
+    <div class="logo-icon">✦</div>
+    <span class="logo-text">Co<span>Author</span></span>
+  </a>
+  <input type="text" class="doc-title-input" id="docTitle" value="{% if current_doc %}{{ current_doc.title }}{% else %}Untitled Document{% endif %}" placeholder="Document title">
+  <div class="nav-actions">
+    <div class="word-count">
+      <span id="wordCountBadge">📄 0 words</span>
+      <span id="readTimeBadge">⏱ 0 min</span>
+    </div>
+    <button class="nav-btn" onclick="openHistory()" title="Version History">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.76"/></svg>
+      History
+    </button>
+    <button class="nav-btn" onclick="analyzeDoc()" title="Analyze Document">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      Analyze
+    </button>
+    <button class="nav-btn" onclick="exportDoc()" title="Export">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export
+    </button>
+    <span class="save-indicator" id="saveIndicator">All saved</span>
+    {% if user.role == 'admin' %}
+    <a href="/admin/dashboard" class="nav-btn" style="color:var(--warning)">⚡ Admin</a>
+    {% endif %}
+    <div class="user-menu">
+      <div class="user-avatar" onclick="toggleUserMenu()">{{ user.name[0].upper() }}</div>
+      <div class="user-dropdown" id="userDropdown">
+        <a href="#" style="color:var(--text);cursor:default;padding-bottom:4px">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          {{ user.name }}
+        </a>
+        <a href="/logout">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Sign out
+        </a>
+      </div>
+    </div>
+    <!-- Mobile toggles -->
+    <button class="nav-btn" id="toggleSidebar" onclick="toggleSidebar()" style="display:none">☰</button>
+    <button class="nav-btn" id="toggleAI" onclick="toggleAI()" style="display:none">✦ AI</button>
+  </div>
+</nav>
+
+<!-- Main Layout -->
+<div class="main">
+  <!-- Left Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h3>Documents</h3>
+    </div>
+    <button class="new-doc-btn" onclick="newDocument()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      New Document
+    </button>
+    <div class="doc-list" id="docList">
+      {% for doc in documents %}
+      <div class="doc-item {% if current_doc and doc.id == current_doc.id %}active{% endif %}"
+           onclick="loadDocument({{ doc.id }})" data-id="{{ doc.id }}">
+        <span class="doc-item-icon">📄</span>
+        <div class="doc-item-info">
+          <div class="doc-item-title">{{ doc.title or 'Untitled Document' }}</div>
+          <div class="doc-item-date">{{ doc.updated_at[:10] if doc.updated_at else '' }}</div>
+        </div>
+        <button class="doc-item-del" onclick="deleteDoc(event, {{ doc.id }})">×</button>
+      </div>
+      {% endfor %}
+    </div>
+  </aside>
+
+  <!-- Editor Pane -->
+  <div class="editor-pane">
+    <div class="editor-toolbar">
+      <button class="toolbar-btn" onclick="fmt('bold')" title="Bold"><b>B</b></button>
+      <button class="toolbar-btn" onclick="fmt('italic')" title="Italic"><i>I</i></button>
+      <button class="toolbar-btn" onclick="fmt('underline')" title="Underline"><u>U</u></button>
+      <button class="toolbar-btn" onclick="fmt('strike')" title="Strikethrough" style="text-decoration:line-through">S</button>
+      <div class="toolbar-sep"></div>
+      <button class="toolbar-btn" onclick="fmtHeader(1)">H1</button>
+      <button class="toolbar-btn" onclick="fmtHeader(2)">H2</button>
+      <button class="toolbar-btn" onclick="fmtHeader(3)">H3</button>
+      <div class="toolbar-sep"></div>
+      <button class="toolbar-btn" onclick="fmt('list','ordered')">≡</button>
+      <button class="toolbar-btn" onclick="fmt('list','bullet')">•≡</button>
+      <div class="toolbar-sep"></div>
+      <button class="toolbar-btn" onclick="fmt('blockquote')" title="Blockquote">"</button>
+      <div class="toolbar-sep"></div>
+      <button class="toolbar-btn" onclick="quill.history.undo()">↩</button>
+      <button class="toolbar-btn" onclick="quill.history.redo()">↪</button>
+      <div style="flex:1"></div>
+      <span style="font-size:11px;color:var(--muted);font-style:italic">› Select text for AI actions</span>
+    </div>
+    <!-- Highlight bar -->
+    <div class="highlight-bar" id="highlightBar">
+      <span>Selected:</span>
+      <button class="hl-btn" onclick="aiHighlightAction('summarize')">Summarize</button>
+      <button class="hl-btn" onclick="aiHighlightAction('make_professional')">Make professional</button>
+      <button class="hl-btn" onclick="aiHighlightAction('simplify')">Simplify</button>
+      <button class="hl-btn" onclick="aiHighlightAction('expand')">Expand</button>
+      <button class="hl-btn" onclick="aiHighlightAction('fix_grammar')">Fix grammar</button>
+      <button class="hl-btn" onclick="aiHighlightAction('improve')">Rewrite</button>
+    </div>
+    <div class="editor-wrap">
+      <div id="editor">{% if current_doc and current_doc.content %}{{ current_doc.content | safe }}{% endif %}</div>
+    </div>
+  </div>
+
+  <!-- AI Panel -->
+  <aside class="ai-panel" id="aiPanel">
+    <div class="ai-header">
+      <div class="ai-header-top">
+        <div class="ai-avatar">
+          ✦
+          <div class="ai-status-dot"></div>
+        </div>
+        <div class="ai-title">
+          <h3>Co-Author Intelligence</h3>
+          <p>● Context-aware · Reading your doc</p>
+        </div>
+        <button class="clear-btn" onclick="clearChat()">Clear</button>
+      </div>
+      <!-- Token Usage Bar -->
+      <div class="token-bar" id="tokenBar">
+        <div class="token-bar-row">
+          <span class="token-label">🔢 Session tokens</span>
+          <span class="token-val" id="sessionTokens">0</span>
+        </div>
+        <div class="token-bar-row">
+          <span class="token-label">📊 Total tokens used</span>
+          <span class="token-val" id="totalTokens">—</span>
+        </div>
+        <div class="token-bar-row">
+          <span class="token-label">💰 Total cost</span>
+          <span class="token-val success" id="totalCost">$0.000000</span>
+        </div>
+        <div class="token-bar-row">
+          <span class="token-label">⚡ Requests</span>
+          <span class="token-val" id="totalRequests">—</span>
+        </div>
+      </div>
+      <div class="ai-quick-btns">
+        <button class="quick-btn" onclick="quickAction('tone_check')">+ Tone check</button>
+        <button class="quick-btn" onclick="quickAction('fix_grammar')">⚡ Fix grammar</button>
+        <button class="quick-btn" onclick="quickAction('summarize')">◈ Summarize</button>
+        <button class="quick-btn" onclick="quickAction('improve')">✦ Improve</button>
+      </div>
+    </div>
+    <div class="ai-messages" id="aiMessages">
+      <div class="msg msg-ai">
+        <div class="msg-bubble">
+          <div class="welcome-card">
+            <h4>✦ Welcome to Co-Author Intelligence</h4>
+            <p>I have full context of your document and I'm ready to help. Select any text for instant AI actions, or ask me anything below.</p>
+            <ul>
+              <li>Select text → grammar fix, rewrite, expand, shorten, tone shift</li>
+              <li>Ask about tone, style, structure, or clarity</li>
+              <li>Request summaries, expansions, or full rewrites</li>
+              <li>One-click Apply pushes edits straight into the editor</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="typing-indicator" id="typingIndicator">
+      <div class="typing-dots"><span></span><span></span><span></span></div>
+      <span>Co-Author is thinking...</span>
+    </div>
+    <div class="ai-input-area">
+      <div class="ai-input-wrap">
+        <textarea class="ai-input" id="aiInput"
+          placeholder="Ask about your document, request edits..."
+          rows="1" onkeydown="handleInputKey(event)" oninput="autoResize(this)"></textarea>
+        <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+          <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+      <div class="ai-input-hint">Ctrl+Enter to send</div>
+    </div>
+  </aside>
+</div>
+
+<!-- History Modal -->
+<div class="modal-overlay" id="historyModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>📚 Version History</h3>
+      <button class="modal-close" onclick="closeHistory()">×</button>
+    </div>
+    <div class="modal-body" id="historyList">
+      <p style="color:var(--muted);font-size:13px">No versions saved yet.</p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/quill/1.3.7/quill.min.js"></script>
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let currentDocId = {{ current_doc.id if current_doc else 'null' }};
+let saveTimer = null;
+let lastSaved = Date.now();
+let selectedText = '';
+let pendingEdit = '';
+let sessionTokensUsed = 0;
+
+// ─── Quill Init ──────────────────────────────────────────────────────────────
+const quill = new Quill('#editor', {
+  theme: 'snow',
+  placeholder: 'Start writing your story...',
+  modules: {
+    toolbar: false,
+    history: { delay: 1000, maxStack: 100, userOnly: true }
+  }
+});
+// Remove snow toolbar
+document.querySelector('.ql-toolbar')?.remove();
+
+// ─── Word Count ───────────────────────────────────────────────────────────────
+function updateWordCount() {
+  const text = quill.getText().trim();
+  const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+  const mins = Math.ceil(words / 200) || 0;
+  document.getElementById('wordCountBadge').textContent = `📄 ${words} words`;
+  document.getElementById('readTimeBadge').textContent = `⏱ ${mins} min`;
+}
+
+// ─── Auto-save ───────────────────────────────────────────────────────────────
+quill.on('text-change', () => {
+  updateWordCount();
+  showSaving();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(autoSave, 2000);
+  checkHighlight();
+});
+
+document.getElementById('docTitle').addEventListener('input', () => {
+  showSaving();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(autoSave, 2000);
+});
+
+function showSaving() {
+  const el = document.getElementById('saveIndicator');
+  el.textContent = 'Saving...';
+  el.className = 'save-indicator saving';
+}
+
+async function autoSave() {
+  if (!currentDocId) await createAndSave();
+  else await saveDoc();
+}
+
+async function createAndSave() {
+  try {
+    const r = await fetch('/api/documents', {method:'POST'});
+    const d = await r.json();
+    currentDocId = d.id;
+    addDocToSidebar(d);
+    await saveDoc();
+    trackEvent('document_create', 'editor');
+  } catch(e) { console.error(e); }
+}
+
+async function saveDoc() {
+  if (!currentDocId) return;
+  const title = document.getElementById('docTitle').value || 'Untitled Document';
+  const content = quill.root.innerHTML;
+  try {
+    await fetch(`/api/documents/${currentDocId}`, {
+      method: 'PUT',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({title, content})
+    });
+    const el = document.getElementById('saveIndicator');
+    el.textContent = '✓ Saved';
+    el.className = 'save-indicator saved';
+    setTimeout(() => { el.textContent = 'All saved'; el.className = 'save-indicator'; }, 2000);
+    // Update sidebar title
+    const item = document.querySelector(`.doc-item[data-id="${currentDocId}"] .doc-item-title`);
+    if (item) item.textContent = title;
+    trackEvent('document_save', 'editor', {doc_id: currentDocId});
+  } catch(e) { console.error(e); }
+}
+
+// ─── Toolbar ─────────────────────────────────────────────────────────────────
+function fmt(format, value) {
+  const current = quill.getFormat();
+  if (value) {
+    quill.format(format, current[format] === value ? false : value);
+  } else {
+    quill.format(format, !current[format]);
+  }
+}
+
+function fmtHeader(level) {
+  const current = quill.getFormat();
+  quill.format('header', current.header === level ? false : level);
+}
+
+// ─── Text Highlight ───────────────────────────────────────────────────────────
+quill.on('selection-change', (range) => {
+  if (range && range.length > 0) {
+    selectedText = quill.getText(range.index, range.length).trim();
+    if (selectedText.length > 5) {
+      document.getElementById('highlightBar').classList.add('show');
+    }
+  } else {
+    document.getElementById('highlightBar').classList.remove('show');
+    selectedText = '';
+  }
+});
+
+function checkHighlight() {
+  const sel = quill.getSelection();
+  if (!sel || sel.length === 0) {
+    document.getElementById('highlightBar').classList.remove('show');
+  }
+}
+
+async function aiHighlightAction(action) {
+  if (!selectedText) return;
+  const actionLabels = {
+    summarize: '✦ Summarize selected text',
+    make_professional: '✦ Make professional',
+    simplify: '✦ Simplify',
+    expand: '✦ Expand',
+    fix_grammar: '⚡ Fix grammar',
+    improve: '✦ Rewrite/improve'
+  };
+  appendUserMsg(actionLabels[action] || action);
+  document.getElementById('highlightBar').classList.remove('show');
+  await sendToAI('', action, selectedText);
+  trackEvent('highlight_action', 'editor', {action});
+}
+
+// ─── AI Chat ─────────────────────────────────────────────────────────────────
+function appendUserMsg(text) {
+  const msgs = document.getElementById('aiMessages');
+  const div = document.createElement('div');
+  div.className = 'msg msg-user';
+  div.innerHTML = `<div class="msg-bubble">${escHtml(text)}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function appendAiMsg(html, editContent, action, isError) {
+  const msgs = document.getElementById('aiMessages');
+  const div = document.createElement('div');
+  div.className = 'msg msg-ai';
+
+  let applyBtn = '';
+  // CRITICAL: Never show Apply button for errors
+  if (editContent && !isError) {
+    pendingEdit = editContent;
+    applyBtn = `<button class="apply-btn" onclick="applyEdit(this,'${encodeURIComponent(editContent)}','${action}')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+      Apply Changes
+    </button>`;
+  }
+
+  const bubbleClass = isError ? 'msg-bubble error-bubble' : 'msg-bubble';
+  const errorIcon = isError ? '<div class="error-icon">⚠️ Error</div>' : '';
+  div.innerHTML = `<div class="${bubbleClass}">${errorIcon}${simpleMarkdown(html)}${applyBtn}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function applyEdit(btn, encoded, action) {
+  // Safety guard — should never be called on errors due to UI fix, but just in case
+  const content = decodeURIComponent(encoded);
+  if (!content || content.toLowerCase().includes('ai service error') ||
+      content.toLowerCase().includes('http error')) {
+    btn.textContent = '✗ Cannot apply error';
+    btn.style.color = 'var(--danger)';
+    return;
+  }
+  // If there's selected text, replace it; otherwise replace all
+  const sel = quill.getSelection();
+  if (sel && sel.length > 0) {
+    quill.deleteText(sel.index, sel.length);
+    quill.insertText(sel.index, content);
+  } else {
+    quill.root.innerHTML = '';
+    quill.clipboard.dangerouslyPasteHTML(0, content.replace(/\n/g, '<br>'));
+  }
+  btn.innerHTML = '✓ Applied!';
+  btn.style.background = 'rgba(34,211,160,0.2)';
+  btn.disabled = true;
+  autoSave();
+  trackEvent('apply_changes', 'editor', {action});
+}
+
+async function sendMessage() {
+  const input = document.getElementById('aiInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  input.style.height = 'auto';
+  appendUserMsg(text);
+  trackEvent('ai_chat', 'editor', {message_len: text.length});
+  await sendToAI(text, '', '');
+}
+
+async function quickAction(action) {
+  const labels = {
+    tone_check: '+ Tone check this document',
+    fix_grammar: '⚡ Fix grammar in document',
+    summarize: '◈ Summarize this document',
+    improve: '✦ Improve this document'
+  };
+  appendUserMsg(labels[action] || action);
+  trackEvent('quick_action', 'editor', {action});
+  await sendToAI('', action, '');
+}
+
+async function analyzeDoc() {
+  appendUserMsg('Analyze this document — structure, tone, and clarity');
+  toggleAIPanelOpen();
+  await sendToAI('Analyze this document in detail: what is the overall tone? How clear is the structure? What are the strongest and weakest sections? Give specific, actionable feedback.', '', '');
+  trackEvent('analyze_doc', 'editor');
+}
+
+async function sendToAI(message, action, selText) {
+  const sendBtn = document.getElementById('sendBtn');
+  sendBtn.disabled = true;
+  document.getElementById('typingIndicator').classList.add('show');
+  const msgs = document.getElementById('aiMessages');
+  msgs.scrollTop = msgs.scrollHeight;
+
+  try {
+    const r = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        message: message,
+        action: action,
+        selected_text: selText || selectedText,
+        document_content: quill.getText().slice(0, 6000)
+      })
+    });
+    const d = await r.json();
+    document.getElementById('typingIndicator').classList.remove('show');
+
+    // Update token counters
+    if (d.tokens) {
+      sessionTokensUsed += d.tokens;
+      document.getElementById('sessionTokens').textContent = sessionTokensUsed.toLocaleString();
+    }
+    if (d.user_total_tokens !== undefined) {
+      document.getElementById('totalTokens').textContent = d.user_total_tokens.toLocaleString();
+      document.getElementById('totalCost').textContent = '$' + d.user_total_cost.toFixed(6);
+      document.getElementById('totalRequests').textContent = d.user_total_requests;
+    }
+
+    // Show latency info
+    const latInfo = d.is_error ? '' : ` <span style="font-size:10px;color:var(--muted);margin-left:8px">${d.latency}s · ${(d.tokens||0).toLocaleString()} tokens</span>`;
+
+    appendAiMsg(d.response, d.has_edit ? d.edit_content : '', action || 'chat', d.is_error);
+  } catch(e) {
+    document.getElementById('typingIndicator').classList.remove('show');
+    appendAiMsg('Connection error. Please check your network and try again.', '', '', true);
+  }
+  sendBtn.disabled = false;
+}
+
+// ─── Document Management ─────────────────────────────────────────────────────
+async function newDocument() {
+  try {
+    const r = await fetch('/api/documents', {method:'POST'});
+    const d = await r.json();
+    currentDocId = d.id;
+    quill.setText('');
+    document.getElementById('docTitle').value = 'Untitled Document';
+    addDocToSidebar(d);
+    setActiveDoc(d.id);
+    updateWordCount();
+    trackEvent('new_document', 'editor');
+    history.pushState({}, '', `/editor/${d.id}`);
+  } catch(e) { console.error(e); }
+}
+
+function addDocToSidebar(doc) {
+  const list = document.getElementById('docList');
+  const div = document.createElement('div');
+  div.className = 'doc-item active';
+  div.dataset.id = doc.id;
+  div.onclick = () => loadDocument(doc.id);
+  div.innerHTML = `<span class="doc-item-icon">📄</span>
+    <div class="doc-item-info">
+      <div class="doc-item-title">${doc.title || 'Untitled Document'}</div>
+      <div class="doc-item-date">${new Date().toISOString().slice(0,10)}</div>
+    </div>
+    <button class="doc-item-del" onclick="deleteDoc(event,${doc.id})">×</button>`;
+  list.insertBefore(div, list.firstChild);
+}
+
+async function loadDocument(id) {
+  try {
+    const r = await fetch(`/api/documents/${id}`);
+    const doc = await r.json();
+    currentDocId = id;
+    document.getElementById('docTitle').value = doc.title || 'Untitled Document';
+    quill.root.innerHTML = doc.content || '';
+    setActiveDoc(id);
+    updateWordCount();
+    history.pushState({}, '', `/editor/${id}`);
+    trackEvent('load_document', 'editor', {doc_id: id});
+    // Mobile: close sidebar
+    if (window.innerWidth <= 768) document.getElementById('sidebar').classList.remove('mobile-open');
+  } catch(e) { console.error(e); }
+}
+
+function setActiveDoc(id) {
+  document.querySelectorAll('.doc-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.id == id);
+  });
+}
+
+async function deleteDoc(e, id) {
+  e.stopPropagation();
+  if (!confirm('Delete this document?')) return;
+  await fetch(`/api/documents/${id}`, {method:'DELETE'});
+  const el = document.querySelector(`.doc-item[data-id="${id}"]`);
+  if (el) el.remove();
+  if (currentDocId == id) {
+    currentDocId = null;
+    quill.setText('');
+    document.getElementById('docTitle').value = 'Untitled Document';
+    history.pushState({}, '', '/editor');
+  }
+  trackEvent('delete_document', 'editor', {doc_id: id});
+}
+
+// ─── History ─────────────────────────────────────────────────────────────────
+async function openHistory() {
+  document.getElementById('historyModal').classList.add('show');
+  if (!currentDocId) return;
+  try {
+    const r = await fetch(`/api/documents/${currentDocId}/versions`);
+    const versions = await r.json();
+    const list = document.getElementById('historyList');
+    if (!versions.length) {
+      list.innerHTML = '<p style="color:var(--muted);font-size:13px">No versions saved yet.</p>';
+      return;
+    }
+    list.innerHTML = versions.map(v => `
+      <div class="version-item" onclick="restoreVersion('${encodeURIComponent(v.content || '')}')">
+        <div class="version-time">🕐 ${v.created_at?.slice(0,16) || 'Unknown'}</div>
+        <div class="version-preview">${v.content?.replace(/<[^>]+>/g,'').slice(0,100) || 'Empty'}</div>
+      </div>`).join('');
+  } catch(e) { console.error(e); }
+}
+
+function restoreVersion(encoded) {
+  const content = decodeURIComponent(encoded);
+  quill.root.innerHTML = content;
+  closeHistory();
+  autoSave();
+}
+function closeHistory() { document.getElementById('historyModal').classList.remove('show'); }
+
+// ─── Export ───────────────────────────────────────────────────────────────────
+function exportDoc() {
+  const title = document.getElementById('docTitle').value || 'document';
+  const content = quill.root.innerHTML;
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title>
+<style>body{font-family:Georgia,serif;max-width:800px;margin:40px auto;line-height:1.8;color:#222;font-size:18px}h1,h2,h3{font-family:sans-serif}</style></head>
+<body><h1>${title}</h1>${content}</body></html>`;
+  const blob = new Blob([html], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${title}.html`;
+  a.click();
+  trackEvent('export_document', 'editor', {doc_id: currentDocId});
+}
+
+// ─── UI Helpers ──────────────────────────────────────────────────────────────
+function handleInputKey(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function clearChat() {
+  const msgs = document.getElementById('aiMessages');
+  msgs.innerHTML = '';
+}
+
+function toggleUserMenu() {
+  document.getElementById('userDropdown').classList.toggle('show');
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('.user-menu')) document.getElementById('userDropdown').classList.remove('show');
+});
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('mobile-open');
+}
+function toggleAI() {
+  document.getElementById('aiPanel').classList.toggle('mobile-open');
+}
+function toggleAIPanelOpen() {
+  if (window.innerWidth <= 768) document.getElementById('aiPanel').classList.add('mobile-open');
+}
+
+// ─── Markdown renderer ────────────────────────────────────────────────────────
+function simpleMarkdown(text) {
+  if (!text) return '';
+  return text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/`(.+?)`/g,'<code>$1</code>')
+    .replace(/^### (.+)$/gm,'<h3>$1</h3>')
+    .replace(/^## (.+)$/gm,'<h2>$1</h2>')
+    .replace(/^# (.+)$/gm,'<h1>$1</h1>')
+    .replace(/^- (.+)$/gm,'<li>$1</li>')
+    .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>')
+    .replace(/\n\n/g,'</p><p>')
+    .replace(/\n/g,'<br>')
+    .replace(/^(.+)$/gm, m => m.startsWith('<') ? m : `<p>${m}</p>`)
+    .replace(/<p><\/p>/g,'');
+}
+
+function escHtml(text) {
+  return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─── Analytics ───────────────────────────────────────────────────────────────
+function trackEvent(eventName, page, metadata={}) {
+  fetch('/track-event', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({event_name: eventName, page, metadata})
+  }).catch(()=>{});
+}
+
+// ─── Mobile Setup ─────────────────────────────────────────────────────────────
+function setupMobile() {
+  if (window.innerWidth <= 768) {
+    document.getElementById('toggleSidebar').style.display = 'flex';
+    document.getElementById('toggleAI').style.display = 'flex';
+  } else {
+    document.getElementById('toggleSidebar').style.display = 'none';
+    document.getElementById('toggleAI').style.display = 'none';
+  }
+}
+window.addEventListener('resize', setupMobile);
+setupMobile();
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+updateWordCount();
+trackEvent('page_view', 'editor');
+
+// Load user token stats on startup
+async function loadUserStats() {
+  try {
+    const r = await fetch('/api/user/stats');
+    const d = await r.json();
+    document.getElementById('totalTokens').textContent = d.total_tokens.toLocaleString();
+    document.getElementById('totalCost').textContent = '$' + d.total_cost.toFixed(6);
+    document.getElementById('totalRequests').textContent = d.total_requests;
+  } catch(e) { /* ignore */ }
+}
+loadUserStats();
+</script>
+</body>
+</html>
